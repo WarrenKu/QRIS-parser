@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>QRIS Parser Scanner</title>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #08090c;
+    color: white;
+}
+
+.app {
+    max-width: 520px;
+    margin: auto;
+    min-height: 100vh;
+    padding: 18px;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+}
+
+.title {
+    font-size: 22px;
+    font-weight: 800;
+}
+
+.subtitle {
+    color: #8e929b;
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+button {
+    border: 0;
+    border-radius: 14px;
+    padding: 12px 16px;
+    color: white;
+    background: #20232a;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+button.primary {
+    background: #1683ff;
+}
+
+button.danger {
+    background: #b92835;
+}
+
+.camera {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 25px;
+    background: #111;
+    border: 1px solid #292d35;
+}
+
+video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.scan-frame {
+    position: absolute;
+    width: 64%;
+    aspect-ratio: 1;
+    left: 18%;
+    top: 18%;
+    border: 3px solid #27a7ff;
+    border-radius: 25px;
+    box-shadow:
+        0 0 0 9999px rgba(0,0,0,.48),
+        0 0 30px rgba(39,167,255,.5);
+}
+
+.scan-line {
+    position: absolute;
+    width: 80%;
+    height: 2px;
+    left: 10%;
+    top: 20%;
+    background: #36b6ff;
+    box-shadow: 0 0 15px #36b6ff;
+    animation: scan 2s infinite ease-in-out;
+}
+
+@keyframes scan {
+    0%,100% { top: 20%; }
+    50% { top: 80%; }
+}
+
+.status {
+    text-align: center;
+    color: #a8adb7;
+    font-size: 13px;
+    margin: 12px 0;
+}
+
+.controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.controls button {
+    flex: 1;
+}
+
+.card {
+    background: #111319;
+    border: 1px solid #292d35;
+    border-radius: 20px;
+    padding: 16px;
+    margin-top: 14px;
+}
+
+.card-title {
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 12px;
+}
+
+.row {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 9px 0;
+    border-bottom: 1px solid #242730;
+}
+
+.row:last-child {
+    border-bottom: 0;
+}
+
+.label {
+    color: #8e929b;
+    font-size: 13px;
+}
+
+.value {
+    text-align: right;
+    font-size: 13px;
+    font-weight: 700;
+    max-width: 65%;
+    overflow-wrap: anywhere;
+}
+
+.amount {
+    font-size: 21px;
+    color: #42b5ff;
+}
+
+textarea {
+    width: 100%;
+    min-height: 150px;
+    resize: vertical;
+    background: #080a0e;
+    color: #dce5ef;
+    border: 1px solid #292d35;
+    border-radius: 14px;
+    padding: 12px;
+    font-family: monospace;
+    font-size: 12px;
+    outline: none;
+}
+
+.hidden {
+    display: none;
+}
+
+pre {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 11px;
+    color: #b9c0cb;
+    max-height: 400px;
+    overflow: auto;
+}
+
+.green {
+    color: #55dc8a;
+}
+
+.yellow {
+    color: #ffd15c;
+}
+
+.red {
+    color: #ff6674;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <div class="header">
+        <div>
+            <div class="title">QRIS Parser</div>
+            <div class="subtitle">EMVCo / Indonesian QRIS Scanner</div>
+        </div>
+
+        <button id="switchCamera">↻</button>
+    </div>
+
+    <div class="camera">
+        <video id="video" autoplay playsinline muted></video>
+
+        <div class="scan-frame">
+            <div class="scan-line"></div>
+        </div>
+    </div>
+
+    <div class="status" id="status">
+        Menunggu kamera...
+    </div>
+
+    <div class="controls">
+        <button class="primary" id="startBtn">Start Camera</button>
+        <button id="stopBtn">Stop</button>
+    </div>
+
+    <div class="card">
+        <div class="card-title">Manual Payload</div>
+
+        <textarea
+            id="manualPayload"
+            placeholder="Tempel payload QRIS di sini..."
+        ></textarea>
+
+        <br><br>
+
+        <button class="primary" style="width:100%" id="parseBtn">
+            Parse Payload
+        </button>
+    </div>
+
+    <div id="result" class="hidden">
+
+        <div class="card">
+            <div class="card-title">QRIS Information</div>
+
+            <div class="row">
+                <div class="label">Provider</div>
+                <div class="value green" id="provider">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">Payment Type</div>
+                <div class="value" id="paymentType">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">Merchant</div>
+                <div class="value" id="merchant">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">City</div>
+                <div class="value" id="city">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">Amount</div>
+                <div class="value amount" id="amount">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">Merchant ID</div>
+                <div class="value" id="merchantId">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">MCC</div>
+                <div class="value" id="mcc">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">Currency</div>
+                <div class="value" id="currency">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">Country</div>
+                <div class="value" id="country">-</div>
+            </div>
+
+            <div class="row">
+                <div class="label">Postal Code</div>
+                <div class="value" id="postal">-</div>
+            </div>
+
+        </div>
+
+        <div class="card">
+            <div class="card-title">Merchant Account Information</div>
+            <pre id="accounts"></pre>
+        </div>
+
+        <div class="card">
+            <div class="card-title">Parsed TLV</div>
+            <pre id="tlv"></pre>
+        </div>
+
+        <div class="card">
+            <div class="card-title">Raw Payload</div>
+
+            <textarea id="rawPayload" readonly></textarea>
+
+            <br><br>
+
+            <button id="copyBtn" style="width:100%">
+                Copy Payload
+            </button>
+        </div>
+
+    </div>
+
+</div>
+
+<canvas id="canvas" class="hidden"></canvas>
+
+<script>
+
+/* =========================================================
+   CAMERA
+========================================================= */
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d", {
+    willReadFrequently: true
+});
+
+let stream = null;
+let scanning = false;
+let facingMode = "environment";
+
+async function startCamera() {
+
+    stopCamera();
+
+    try {
+
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: facingMode,
+                width: {
+                    ideal: 1920
+                },
+                height: {
+                    ideal: 1080
+                }
+            },
+            audio: false
+        });
+
+        video.srcObject = stream;
+
+        await video.play();
+
+        scanning = true;
+
+        document.getElementById("status").textContent =
+            "Kamera aktif — arahkan ke QRIS";
+
+        requestAnimationFrame(scanFrame);
+
+    } catch (err) {
+
+        console.error(err);
+
+        document.getElementById("status").textContent =
+            "Kamera gagal dibuka: " + err.message;
+    }
+}
+
+function stopCamera() {
+
+    scanning = false;
+
+    if (stream) {
+
+        stream.getTracks().forEach(track => {
+            track.stop();
+        });
+
+        stream = null;
+    }
+
+    video.srcObject = null;
+}
+
+function scanFrame() {
+
+    if (!scanning) return;
+
+    if (
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.videoHeight > 0
+    ) {
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        ctx.drawImage(
+            video,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        const image = ctx.getImageData(
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        const code = jsQR(
+            image.data,
+            image.width,
+            image.height,
+            {
+                inversionAttempts: "attemptBoth"
+            }
+        );
+
+        if (code && code.data) {
+
+            handlePayload(code.data);
+
+            scanning = false;
+
+            document.getElementById("status").textContent =
+                "QR berhasil dibaca ✓";
+
+            return;
+        }
+    }
+
+    requestAnimationFrame(scanFrame);
+}
+
+document.getElementById("startBtn")
+    .addEventListener("click", startCamera);
+
+document.getElementById("stopBtn")
+    .addEventListener("click", stopCamera);
+
+document.getElementById("switchCamera")
+    .addEventListener("click", () => {
+
+        facingMode =
+            facingMode === "environment"
+                ? "user"
+                : "environment";
+
+        startCamera();
+    });
+
+
+/* =========================================================
+   QRIS TLV PARSER
+========================================================= */
+
+function parseTLV(payload) {
+
+    const result = [];
+
+    let pos = 0;
+
+    while (pos + 4 <= payload.length) {
+
+        const tag = payload.substring(pos, pos + 2);
+
+        const lenText = payload.substring(
+            pos + 2,
+            pos + 4
+        );
+
+        const length = parseInt(lenText, 10);
+
+        if (
+            Number.isNaN(length) ||
+            length < 0
+        ) {
+            break;
+        }
+
+        const valueStart = pos + 4;
+        const valueEnd = valueStart + length;
+
+        if (valueEnd > payload.length) {
+            break;
+        }
+
+        const value = payload.substring(
+            valueStart,
+            valueEnd
+        );
+
+        result.push({
+            tag,
+            length,
+            value
+        });
+
+        pos = valueEnd;
+    }
+
+    return result;
+}
+
+
+/* =========================================================
+   PARSE NESTED MERCHANT ACCOUNT INFORMATION
+========================================================= */
+
+function parseNested(value) {
+
+    const fields = [];
+
+    let pos = 0;
+
+    while (pos + 4 <= value.length) {
+
+        const tag = value.substring(pos, pos + 2);
+
+        const length = parseInt(
+            value.substring(pos + 2, pos + 4),
+            10
+        );
+
+        if (Number.isNaN(length)) break;
+
+        const start = pos + 4;
+        const end = start + length;
+
+        if (end > value.length) break;
+
+        fields.push({
+            tag,
+            length,
+            value: value.substring(start, end)
+        });
+
+        pos = end;
+    }
+
+    return fields;
+}
+
+
+/* =========================================================
+   PROVIDER DETECTOR
+========================================================= */
+
+function detectProvider(accounts) {
+
+    const values = accounts
+        .flatMap(account => {
+
+            return account.fields.map(
+                field => field.value
+            );
+
+        })
+        .join(" ")
+        .toUpperCase();
+
+    const checks = [
+
+        {
+            name: "DANA",
+            keys: [
+                "ID.DANA.WWW",
+                "DANA"
+            ]
+        },
+
+        {
+            name: "GoPay / GoJek",
+            keys: [
+                "COM.GO-JEK.WWW",
+                "GOPAY",
+                "GOJEK"
+            ]
+        },
+
+        {
+            name: "OVO",
+            keys: [
+                "ID.OVO.WWW",
+                "OVO"
+            ]
+        },
+
+        {
+            name: "ShopeePay",
+            keys: [
+                "ID.SHOPEE.WWW",
+                "SHOPEEPAY",
+                "SHOPEE"
+            ]
+        },
+
+        {
+            name: "LinkAja",
+            keys: [
+                "LINKAJA",
+                "LINK.AJA"
+            ]
+        },
+
+        {
+            name: "QRIS",
+            keys: [
+                "ID.CO.QRIS.WWW"
+            ]
+        }
+    ];
+
+    for (const provider of checks) {
+
+        if (
+            provider.keys.some(
+                key => values.includes(key)
+            )
+        ) {
+            return provider.name;
+        }
+    }
+
+    return "QRIS / Unknown Provider";
+}
+
+
+/* =========================================================
+   PAYMENT TYPE
+========================================================= */
+
+function paymentType(tag01) {
+
+    if (tag01 === "11") {
+        return "QRIS Static";
+    }
+
+    if (tag01 === "12") {
+        return "QRIS Dynamic";
+    }
+
+    return "Unknown";
+}
+
+
+/* =========================================================
+   FORMAT RUPIAH
+========================================================= */
+
+function rupiah(value) {
+
+    if (!value) return "-";
+
+    const number = Number(value);
+
+    if (Number.isNaN(number)) {
+        return value;
+    }
+
+    return new Intl.NumberFormat(
+        "id-ID",
+        {
+            style: "currency",
+            currency: "IDR",
+            minimumFractionDigits: 0
+        }
+    ).format(number);
+}
+
+
+/* =========================================================
+   GET TAG
+========================================================= */
+
+function getTag(tags, id) {
+
+    const item = tags.find(
+        x => x.tag === id
+    );
+
+    return item ? item.value : "";
+}
+
+
+/* =========================================================
+   PARSE QRIS
+========================================================= */
+
+function parseQRIS(payload) {
+
+    payload = payload.trim();
+
+    const tags = parseTLV(payload);
+
+    const merchantAccounts = [];
+
+    for (const item of tags) {
+
+        const numericTag = parseInt(
+            item.tag,
+            10
+        );
+
+        /*
+          Merchant Account Information:
+          26 - 51
+        */
+
+        if (
+            numericTag >= 26 &&
+            numericTag <= 51
+        ) {
+
+            merchantAccounts.push({
+
+                tag: item.tag,
+
+                fields: parseNested(
+                    item.value
+                )
+
+            });
+        }
+    }
+
+    const provider =
+        detectProvider(merchantAccounts);
+
+    const tag01 =
+        getTag(tags, "01");
+
+    const merchant =
+        getTag(tags, "59");
+
+    const city =
+        getTag(tags, "60");
+
+    const amount =
+        getTag(tags, "54");
+
+    const mcc =
+        getTag(tags, "52");
+
+    const currency =
+        getTag(tags, "53");
+
+    const country =
+        getTag(tags, "58");
+
+    const postal =
+        getTag(tags, "61");
+
+    /*
+      Extract Merchant Account Information.
+      Usually subtag 01 contains merchant/acquirer ID.
+    */
+
+    let merchantId = "";
+
+    for (const account of merchantAccounts) {
+
+        const idField =
+            account.fields.find(
+                field => field.tag === "01"
+            );
+
+        if (idField && idField.value) {
+
+            merchantId = idField.value;
+
+            break;
+        }
+    }
+
+    return {
+
+        payload,
+
+        tags,
+
+        merchantAccounts,
+
+        provider,
+
+        paymentType: paymentType(tag01),
+
+        merchant,
+
+        city,
+
+        amount,
+
+        merchantId,
+
+        mcc,
+
+        currency,
+
+        country,
+
+        postal
+    };
+}
+
+
+/* =========================================================
+   DISPLAY
+========================================================= */
+
+function handlePayload(payload) {
+
+    try {
+
+        const data = parseQRIS(payload);
+
+        displayResult(data);
+
+    } catch (error) {
+
+        console.error(error);
+
+        alert(
+            "Payload QR tidak dapat diparse."
+        );
+    }
+}
+
+
+function displayResult(data) {
+
+    document
+        .getElementById("result")
+        .classList.remove("hidden");
+
+    document.getElementById("provider")
+        .textContent =
+            data.provider || "-";
+
+    document.getElementById("paymentType")
+        .textContent =
+            data.paymentType || "-";
+
+    document.getElementById("merchant")
+        .textContent =
+            data.merchant || "-";
+
+    document.getElementById("city")
+        .textContent =
+            data.city || "-";
+
+    document.getElementById("amount")
+        .textContent =
+            rupiah(data.amount);
+
+    document.getElementById("merchantId")
+        .textContent =
+            data.merchantId || "-";
+
+    document.getElementById("mcc")
+        .textContent =
+            data.mcc || "-";
+
+    document.getElementById("currency")
+        .textContent =
+            data.currency
+                ? data.currency + " (IDR)"
+                : "-";
+
+    document.getElementById("country")
+        .textContent =
+            data.country || "-";
+
+    document.getElementById("postal")
+        .textContent =
+            data.postal || "-";
+
+    document.getElementById("rawPayload")
+        .value =
+            data.payload;
+
+    displayAccounts(
+        data.merchantAccounts
+    );
+
+    document.getElementById("tlv")
+        .textContent =
+            JSON.stringify(
+                data.tags,
+                null,
+                2
+            );
+}
+
+
+/* =========================================================
+   ACCOUNT DISPLAY
+========================================================= */
+
+function displayAccounts(accounts) {
+
+    const output = [];
+
+    for (const account of accounts) {
+
+        output.push(
+            `TAG ${account.tag}`
+        );
+
+        for (const field of account.fields) {
+
+            output.push(
+                `  ${field.tag} (${field.length}) : ${field.value}`
+            );
+        }
+
+        output.push("");
+    }
+
+    document.getElementById("accounts")
+        .textContent =
+            output.join("\n") ||
+            "Tidak ada Merchant Account Information.";
+}
+
+
+/* =========================================================
+   MANUAL PARSER
+========================================================= */
+
+document.getElementById("parseBtn")
+    .addEventListener("click", () => {
+
+        const payload =
+            document
+                .getElementById("manualPayload")
+                .value
+                .trim();
+
+        if (!payload) {
+
+            alert(
+                "Masukkan payload QRIS terlebih dahulu."
+            );
+
+            return;
+        }
+
+        handlePayload(payload);
+    });
+
+
+/* =========================================================
+   COPY
+========================================================= */
+
+document.getElementById("copyBtn")
+    .addEventListener("click", async () => {
+
+        const payload =
+            document
+                .getElementById("rawPayload")
+                .value;
+
+        try {
+
+            await navigator.clipboard.writeText(
+                payload
+            );
+
+            document.getElementById("copyBtn")
+                .textContent =
+                    "Copied ✓";
+
+            setTimeout(() => {
+
+                document.getElementById("copyBtn")
+                    .textContent =
+                        "Copy Payload";
+
+            }, 1500);
+
+        } catch {
+
+            alert(
+                "Gagal menyalin payload."
+            );
+        }
+    });
+
+
+/* =========================================================
+   AUTO START
+========================================================= */
+
+if (
+    navigator.mediaDevices &&
+    navigator.mediaDevices.getUserMedia
+) {
+
+    startCamera();
+
+} else {
+
+    document.getElementById("status")
+        .textContent =
+            "Browser tidak mendukung kamera.";
+}
+
+</script>
+
+</body>
+</html>
