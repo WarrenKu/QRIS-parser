@@ -183,7 +183,7 @@ textarea {
 }
 
 .hidden {
-    display: none;
+    display: none !important;
 }
 
 pre {
@@ -1636,6 +1636,7 @@ const ARROW_ICON_SVG = `<svg id="slideArrow" width="22" height="22" viewBox="0 0
 
 let currentPaymentData = null;
 let inputAmount = "";
+let isAmountLocked = false;
 let isDraggingSlide = false;
 let isRollingBack = false;
 let isProcessingPay = false;
@@ -1778,8 +1779,10 @@ function openPaymentSheet(data) {
     sheetMerchantSub.textContent = subParts.join(" • ");
 
     // Amount handling: lock & hide keypad if QRIS already has amount
-    const parsedAmt = Number(data.amount);
-    if (data.amount && !Number.isNaN(parsedAmt) && parsedAmt > 0) {
+    const rawAmt = (data.amount || "").trim();
+    const parsedAmt = Number(rawAmt);
+    if (rawAmt && rawAmt !== "-" && !Number.isNaN(parsedAmt) && parsedAmt > 0) {
+        isAmountLocked = true;
         inputAmount = String(Math.floor(parsedAmt));
         keypadContainer.classList.add("hidden");
         amountCursor.classList.add("hidden");
@@ -1788,6 +1791,7 @@ function openPaymentSheet(data) {
         amountSection.classList.add("locked");
         amountCaption.textContent = "Total Pembayaran";
     } else {
+        isAmountLocked = false;
         inputAmount = "";
         keypadContainer.classList.remove("hidden");
         amountCursor.classList.remove("hidden");
@@ -1808,6 +1812,7 @@ function closePaymentSheet() {
 }
 
 keypadContainer.addEventListener("click", (e) => {
+    if (isAmountLocked) return;
     const btn = e.target.closest(".keypad-btn");
     if (!btn) return;
 
