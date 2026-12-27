@@ -1766,8 +1766,13 @@ paymentBackdrop.addEventListener("click", (e) => {
 });
 
 document.getElementById("demoPayBtn").addEventListener("click", () => {
+    if (currentPaymentData) {
+        openPaymentSheet(currentPaymentData);
+        return;
+    }
+
     const sampleQRIS =
-        "00020101021126370011ID.DANA.WWW01189360091530012345675204581253033605802ID5915WARUNG KOPI KITA6007JAKARTA6304ABCD";
+        "00020101021126370011ID.DANA.WWW01189360091530012345675204581253033605802ID5916WARUNG KOPI KITA6007JAKARTA6304ABCD";
     document.getElementById("manualPayload").value = sampleQRIS;
     handlePayload(sampleQRIS);
 });
