@@ -421,31 +421,117 @@ pre {
     color: #374151;
 }
 
-.pay-btn {
-    width: 100%;
-    height: 52px;
+.amount-section.locked .amount-display {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
     border-radius: 16px;
-    background: #118ee9;
-    color: #ffffff;
-    font-size: 16px;
-    font-weight: 800;
+    padding: 10px 20px;
+    display: inline-flex;
+    color: #334155;
+    cursor: not-allowed;
+}
+
+.slide-pay-wrap {
+    padding: 20px 0 4px;
+    perspective: 600px;
+}
+
+.slide-track {
+    position: relative;
+    width: 100%;
+    height: 58px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #118ee9 0%, #0b74c7 100%);
+    box-shadow: 0 8px 22px rgba(17, 142, 233, 0.34);
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+    transform-origin: left center;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.slide-track.disabled {
+    background: #cbd5e1;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.slide-track.tilted {
+    transform: rotate(-8deg);
+}
+
+.slide-track.dropping {
+    transform: rotate(0deg);
+    transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.slide-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 58px;
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    pointer-events: none;
+}
+
+.slide-fill.rolling-back {
+    transition: width 0.42s cubic-bezier(0.45, 0.05, 0.75, 0.45);
+}
+
+.slide-label {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    box-shadow: 0 8px 20px rgba(17, 142, 233, 0.32);
-    transition: background 0.2s ease, transform 0.1s ease, opacity 0.2s ease;
-}
-
-.pay-btn:active:not(:disabled) {
-    transform: scale(0.985);
-}
-
-.pay-btn:disabled {
-    background: #cbd5e1;
+    padding-left: 34px;
+    font-size: 15px;
+    font-weight: 800;
     color: #ffffff;
-    box-shadow: none;
+    letter-spacing: 0.2px;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+}
+
+.slide-knob {
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #118ee9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    cursor: grab;
+    z-index: 2;
+    will-change: transform;
+}
+
+.slide-track.disabled .slide-knob {
+    color: #94a3b8;
     cursor: not-allowed;
+}
+
+.slide-knob:active {
+    cursor: grabbing;
+}
+
+.slide-knob.rolling-back {
+    transition: transform 0.42s cubic-bezier(0.45, 0.05, 0.75, 0.45);
+}
+
+.slide-knob svg {
+    will-change: transform;
+}
+
+.slide-knob.rolling-back svg {
+    transition: transform 0.42s cubic-bezier(0.45, 0.05, 0.75, 0.45);
 }
 
 .spinner {
@@ -786,9 +872,17 @@ pre {
                 <button type="button" class="keypad-btn sub" data-key="back" aria-label="Hapus">⌫</button>
             </div>
 
-            <button type="button" class="pay-btn" id="payBtn" disabled>
-                Bayar
-            </button>
+            <div class="slide-pay-wrap" id="slidePayWrap">
+                <div class="slide-track disabled" id="slidePayTrack">
+                    <div class="slide-fill" id="slideFill"></div>
+                    <div class="slide-label" id="slideLabel">Geser untuk Bayar</div>
+                    <div class="slide-knob" id="slideKnob">
+                        <svg id="slideArrow" width="22" height="22" viewBox="0 0 24 24" fill="none">
+                            <path d="M5 12H19M13 6L19 12L13 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div id="paymentSuccessView" class="payment-success hidden">
@@ -1527,13 +1621,27 @@ const sheetAmountDisplay = document.getElementById("sheetAmountDisplay");
 const sheetAmountText = document.getElementById("sheetAmountText");
 const amountCursor = document.getElementById("amountCursor");
 const amountBadge = document.getElementById("amountBadge");
+const amountSection = document.querySelector(".amount-section");
 const keypadContainer = document.getElementById("keypadContainer");
-const payBtn = document.getElementById("payBtn");
+const slidePayTrack = document.getElementById("slidePayTrack");
+const slideFill = document.getElementById("slideFill");
+const slideLabel = document.getElementById("slideLabel");
+const slideKnob = document.getElementById("slideKnob");
 const closeSheetBtn = document.getElementById("closeSheetBtn");
 const doneBtn = document.getElementById("doneBtn");
 
+const ARROW_ICON_SVG = `<svg id="slideArrow" width="22" height="22" viewBox="0 0 24 24" fill="none">
+    <path d="M5 12H19M13 6L19 12L13 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
 let currentPaymentData = null;
 let inputAmount = "";
+let isDraggingSlide = false;
+let isRollingBack = false;
+let isProcessingPay = false;
+let slideStartX = 0;
+let slideCurrentX = 0;
+let slideMaxX = 0;
 
 function getProviderLogo(provider) {
     const p = (provider || "").toUpperCase();
@@ -1618,19 +1726,35 @@ function getProviderLogo(provider) {
     };
 }
 
+function resetSlidePay() {
+    isDraggingSlide = false;
+    isRollingBack = false;
+    isProcessingPay = false;
+    slideCurrentX = 0;
+
+    slidePayTrack.classList.remove("tilted", "dropping");
+    slideKnob.classList.remove("rolling-back");
+    slideFill.classList.remove("rolling-back");
+
+    slideKnob.innerHTML = ARROW_ICON_SVG;
+    slideKnob.style.transform = "translateX(0px)";
+    slideFill.style.width = "58px";
+    slideLabel.style.opacity = "1";
+}
+
 function updateAmountUI() {
     const num = Number(inputAmount || "0");
 
     if (num > 0) {
         sheetAmountText.textContent = rupiah(num);
         sheetAmountDisplay.classList.remove("empty");
-        payBtn.disabled = false;
-        payBtn.textContent = `Bayar ${rupiah(num)}`;
+        slidePayTrack.classList.remove("disabled");
+        slideLabel.textContent = `Geser untuk Bayar ${rupiah(num)}`;
     } else {
         sheetAmountText.textContent = "Rp 0";
         sheetAmountDisplay.classList.add("empty");
-        payBtn.disabled = true;
-        payBtn.textContent = "Bayar";
+        slidePayTrack.classList.add("disabled");
+        slideLabel.textContent = "Geser untuk Bayar";
     }
 }
 
@@ -1640,7 +1764,7 @@ function openPaymentSheet(data) {
     // Reset views
     paymentFormView.classList.remove("hidden");
     paymentSuccessView.classList.add("hidden");
-    payBtn.innerHTML = "Bayar";
+    resetSlidePay();
 
     // Merchant logo / icon
     const logo = getProviderLogo(data.provider);
@@ -1653,19 +1777,22 @@ function openPaymentSheet(data) {
     if (data.city) subParts.push(data.city);
     sheetMerchantSub.textContent = subParts.join(" • ");
 
-    // Amount handling
+    // Amount handling: lock & hide keypad if QRIS already has amount
     const parsedAmt = Number(data.amount);
     if (data.amount && !Number.isNaN(parsedAmt) && parsedAmt > 0) {
         inputAmount = String(Math.floor(parsedAmt));
         keypadContainer.classList.add("hidden");
         amountCursor.classList.add("hidden");
+        amountBadge.textContent = "Nominal tetap dari QRIS";
         amountBadge.classList.remove("hidden");
+        amountSection.classList.add("locked");
         amountCaption.textContent = "Total Pembayaran";
     } else {
         inputAmount = "";
         keypadContainer.classList.remove("hidden");
         amountCursor.classList.remove("hidden");
         amountBadge.classList.add("hidden");
+        amountSection.classList.remove("locked");
         amountCaption.textContent = "Masukkan Nominal Pembayaran";
     }
 
@@ -1721,12 +1848,11 @@ function spawnConfetti() {
     });
 }
 
-payBtn.addEventListener("click", () => {
-    const num = Number(inputAmount || "0");
-    if (num <= 0) return;
-
-    payBtn.disabled = true;
-    payBtn.innerHTML = `<span class="spinner"></span><span>Memproses Pembayaran...</span>`;
+function triggerPaymentSuccess(num) {
+    isProcessingPay = true;
+    slideLabel.style.opacity = "1";
+    slideLabel.textContent = "Memproses Pembayaran...";
+    slideKnob.innerHTML = `<span class="spinner" style="border-color: rgba(17,142,233,0.25); border-top-color: #118ee9;"></span>`;
 
     setTimeout(() => {
         paymentFormView.classList.add("hidden");
@@ -1754,8 +1880,108 @@ payBtn.addEventListener("click", () => {
                 hour: "2-digit",
                 minute: "2-digit"
             });
+
+        isProcessingPay = false;
     }, 650);
+}
+
+function triggerTiltRollback() {
+    if (slideCurrentX <= 2) {
+        slideCurrentX = 0;
+        slideKnob.style.transform = "translateX(0px)";
+        slideFill.style.width = "58px";
+        slideLabel.style.opacity = "1";
+        return;
+    }
+
+    isRollingBack = true;
+
+    // 1. Lift right side of the bar up while left side stays anchored
+    slidePayTrack.classList.remove("dropping");
+    slidePayTrack.classList.add("tilted");
+
+    // 2. Roll the ball back down to the left while spinning the arrow inside it
+    setTimeout(() => {
+        slideKnob.classList.add("rolling-back");
+        slideFill.classList.add("rolling-back");
+
+        slideKnob.style.transform = "translateX(0px)";
+        slideFill.style.width = "58px";
+        slideLabel.style.opacity = "1";
+
+        const arrow = document.getElementById("slideArrow");
+        if (arrow) {
+            arrow.style.transform = "rotate(-540deg)";
+        }
+
+        // 3. Once the ball reaches the left, drop the bar back down with a bounce
+        setTimeout(() => {
+            slidePayTrack.classList.remove("tilted");
+            slidePayTrack.classList.add("dropping");
+
+            slideKnob.classList.remove("rolling-back");
+            slideFill.classList.remove("rolling-back");
+            if (arrow) {
+                arrow.style.transform = "rotate(0deg)";
+            }
+            slideCurrentX = 0;
+
+            setTimeout(() => {
+                slidePayTrack.classList.remove("dropping");
+                isRollingBack = false;
+            }, 380);
+        }, 420);
+    }, 140);
+}
+
+slideKnob.addEventListener("pointerdown", (e) => {
+    const num = Number(inputAmount || "0");
+    if (num <= 0 || isRollingBack || isProcessingPay) return;
+
+    isDraggingSlide = true;
+    slideMaxX = slidePayTrack.clientWidth - 58;
+    slideStartX = e.clientX - slideCurrentX;
+    slideKnob.setPointerCapture(e.pointerId);
 });
+
+slideKnob.addEventListener("pointermove", (e) => {
+    if (!isDraggingSlide) return;
+
+    const rawX = e.clientX - slideStartX;
+    slideCurrentX = Math.max(0, Math.min(rawX, slideMaxX));
+
+    slideKnob.style.transform = `translateX(${slideCurrentX}px)`;
+    slideFill.style.width = `${58 + slideCurrentX}px`;
+    slideLabel.style.opacity = String(
+        Math.max(0.15, 1 - slideCurrentX / (slideMaxX * 0.85))
+    );
+
+    const arrow = document.getElementById("slideArrow");
+    if (arrow && slideMaxX > 0) {
+        const deg = (slideCurrentX / slideMaxX) * 360;
+        arrow.style.transform = `rotate(${deg}deg)`;
+    }
+});
+
+function handleSlideRelease() {
+    if (!isDraggingSlide) return;
+    isDraggingSlide = false;
+
+    const num = Number(inputAmount || "0");
+    const threshold = slideMaxX * 0.86;
+
+    if (slideMaxX > 0 && slideCurrentX >= threshold && num > 0) {
+        slideCurrentX = slideMaxX;
+        slideKnob.style.transform = `translateX(${slideMaxX}px)`;
+        slideFill.style.width = `${58 + slideMaxX}px`;
+        triggerPaymentSuccess(num);
+    } else {
+        triggerTiltRollback();
+    }
+}
+
+slideKnob.addEventListener("pointerup", handleSlideRelease);
+slideKnob.addEventListener("pointercancel", handleSlideRelease);
 
 closeSheetBtn.addEventListener("click", closePaymentSheet);
 doneBtn.addEventListener("click", closePaymentSheet);
