@@ -645,9 +645,14 @@ pre {
 
         <br><br>
 
-        <button class="primary" style="width:100%" id="parseBtn">
-            Parse Payload
-        </button>
+        <div class="controls" style="margin-bottom:0">
+            <button class="primary" id="parseBtn">
+                Parse Payload
+            </button>
+            <button id="demoPayBtn" style="background:#0f766e">
+                Demo Pembayaran
+            </button>
+        </div>
     </div>
 
     <div id="result" class="hidden">
@@ -1758,6 +1763,13 @@ paymentBackdrop.addEventListener("click", (e) => {
     if (e.target === paymentBackdrop) {
         closePaymentSheet();
     }
+});
+
+document.getElementById("demoPayBtn").addEventListener("click", () => {
+    const sampleQRIS =
+        "00020101021126370011ID.DANA.WWW01189360091530012345675204581253033605802ID5915WARUNG KOPI KITA6007JAKARTA6304ABCD";
+    document.getElementById("manualPayload").value = sampleQRIS;
+    handlePayload(sampleQRIS);
 });
 
 
